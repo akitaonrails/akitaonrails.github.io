@@ -248,9 +248,17 @@ title: AkitaOnRails Blog
 <section class="aor-index-month" aria-labelledby="aor-list-2026-12">
   <div class="aor-index-month__header">
     <h2 id="aor-list-2026-12">December 2026</h2>
-    <span>1 article</span>
+    <span>2 articles</span>
   </div>
   <div class="aor-index-list-group">
+<article class="aor-index-row" title="I forked WSM into WSML to run macOS Tahoe apps in native rootless Wayland windows on Linux and Hyprland using Metal-over-Vulkan acceleration via reims-vgpu, measuring real RAM overhead alongside x86_64 and Xcode limits.">
+  <time datetime="2026-12-03">Dec 03</time>
+  <div class="aor-index-row__body">
+    <h3><a class="aor-index-list__main-link" href="/en/2026/12/03/running-macos-apps-on-windows-and-linux/">Running macOS Apps on Windows and Linux</a></h3>
+    <p>I forked WSM into WSML to run macOS Tahoe apps in native rootless Wayland windows on Linux and Hyprland using Metal-over-Vulkan acceleration via reims-vgpu, measuring real RAM overhead alongside x86_64 and Xcode limits.</p>
+  </div>
+  <span class="aor-post-tags aor-post-tags--index-list"><a class="aor-tag-link" href="/en/tags/linux/">#linux</a><a class="aor-tag-link" href="/en/tags/omarchy/">#omarchy</a><a class="aor-tag-link" href="/en/tags/apple/">#apple</a><a class="aor-tag-link" href="/en/tags/open-source/">#open-source</a></span>
+</article>
 <article class="aor-index-row" title="After building 14 launchers covering 30 games and watching two LLM-driven recomp attempts suffer behavioral drift, I studied 16 open-source recompilation projects to map out the right architecture with REA, mechanical lifters, and hardware oracles.">
   <time datetime="2026-12-01">Dec 01</time>
   <div class="aor-index-row__body">
