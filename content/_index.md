@@ -17,7 +17,7 @@ title: AkitaOnRails Blog
 <article class="aor-featured-card" data-featured-item data-featured-index="0">
   <time datetime="2026-12-04">Dec 04, 2026</time>
   <h3><a href="/2026/12/04/llm-open-source-benchmark-qwen-4-35b-o-novo-campeao/">LLM Open Source Benchmark: Qwen 4 35B, o novo campeão</a></h3>
-  <p>Testei o recém-lançado Qwen4-35B-A3B (UD-IQ4_NL) no llama.cpp na RTX 5090 contra o Qwen3.8 Flash-Next e o Inkling 2 Mini: recorde de 99,9/100 no benchmark-v3, 198 a 239 tok/s e zero offload de MoE na RAM.</p>
+  <p>Testei o Qwen4-35B-A3B (UD-IQ4_NL) no llama.cpp na RTX 5090 e no AMD Strix Halo: recorde de 99,9/100 no benchmark-v3, 198 a 239 tok/s na 5090 sem offload de MoE na RAM e novo campeão também no Strix Halo.</p>
   <span class="aor-post-tags aor-post-tags--featured-card"><a class="aor-tag-link" href="/tags/benchmarks-de-llm/">#benchmarks-de-llm</a><a class="aor-tag-link" href="/tags/modelos-locais/">#modelos-locais</a><a class="aor-tag-link" href="/tags/llms/">#llms</a><a class="aor-tag-link" href="/tags/hardware/">#hardware</a></span>
 </article>
 <article class="aor-featured-card" data-featured-item data-featured-index="1">
@@ -263,11 +263,11 @@ title: AkitaOnRails Blog
     <span>4 artigos</span>
   </div>
   <div class="aor-index-list-group">
-<article class="aor-index-row" title="Testei o recém-lançado Qwen4-35B-A3B (UD-IQ4_NL) no llama.cpp na RTX 5090 contra o Qwen3.8 Flash-Next e o Inkling 2 Mini: recorde de 99,9/100 no benchmark-v3, 198 a 239 tok/s e zero offload de MoE na RAM.">
+<article class="aor-index-row" title="Testei o Qwen4-35B-A3B (UD-IQ4_NL) no llama.cpp na RTX 5090 e no AMD Strix Halo: recorde de 99,9/100 no benchmark-v3, 198 a 239 tok/s na 5090 sem offload de MoE na RAM e novo campeão também no Strix Halo.">
   <time datetime="2026-12-04">Dec 04</time>
   <div class="aor-index-row__body">
     <h3><a class="aor-index-list__main-link" href="/2026/12/04/llm-open-source-benchmark-qwen-4-35b-o-novo-campeao/">LLM Open Source Benchmark: Qwen 4 35B, o novo campeão</a></h3>
-    <p>Testei o recém-lançado Qwen4-35B-A3B (UD-IQ4_NL) no llama.cpp na RTX 5090 contra o Qwen3.8 Flash-Next e o Inkling 2 Mini: recorde de 99,9/100 no benchmark-v3, 198 a 239 tok/s e zero offload de MoE na RAM.</p>
+    <p>Testei o Qwen4-35B-A3B (UD-IQ4_NL) no llama.cpp na RTX 5090 e no AMD Strix Halo: recorde de 99,9/100 no benchmark-v3, 198 a 239 tok/s na 5090 sem offload de MoE na RAM e novo campeão também no Strix Halo.</p>
   </div>
   <span class="aor-post-tags aor-post-tags--index-list"><a class="aor-tag-link" href="/tags/benchmarks-de-llm/">#benchmarks-de-llm</a><a class="aor-tag-link" href="/tags/modelos-locais/">#modelos-locais</a><a class="aor-tag-link" href="/tags/llms/">#llms</a><a class="aor-tag-link" href="/tags/hardware/">#hardware</a></span>
 </article>

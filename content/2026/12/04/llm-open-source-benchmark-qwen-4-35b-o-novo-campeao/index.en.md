@@ -3,7 +3,7 @@ title: "LLM Open Source Benchmark: Qwen 4 35B, the New Champion"
 date: '2026-12-04T09:00:00-03:00'
 slug: llm-open-source-benchmark-qwen-4-35b-the-new-champion
 translationKey: llm-open-source-benchmark-qwen-4-35b-o-novo-campeao
-description: "I benchmarked the newly released Qwen4-35B-A3B (UD-IQ4_NL) on llama.cpp on an RTX 5090 against Qwen3.8 Flash-Next and Inkling 2 Mini: a record 99.9/100 on benchmark-v3, 198 to 239 tok/s, and zero MoE RAM offload."
+description: "I benchmarked Qwen4-35B-A3B (UD-IQ4_NL) on llama.cpp across an RTX 5090 and AMD Strix Halo: a record 99.9/100 on benchmark-v3, 198 to 239 tok/s on the 5090 with zero MoE RAM offload, and #1 on Strix Halo."
 tags:
 - llm-benchmarks
 - local-models
@@ -16,7 +16,7 @@ Over the past two months I have been documenting my hunt for the best open-weigh
 
 Last week I put [**Inkling 2 Mini** head-to-head against Qwen3.8 Flash-Next](/en/2026/11/27/a-new-challenger-to-qwen-3-8-27b-inkling-2-mini/). Thinking Machines Lab's model proved to be a great pick for smaller GPUs or RAM-constrained boxes, landing a solid second place (`94.3` versus Qwen3.8's `98.4` across the 18 adversarial tasks in `benchmark-v3`). Earlier this week I also tested the experimental **Looped Qwen3.8 Flash-Next** adapter (`IQ3_S` at `T=2` on Strata), which nudged the score up to `99.3` while cutting output tokens by 59%.
 
-Today the Qwen team finally dropped the heavyweight everyone was waiting for: [**Qwen4-35B-A3B**](https://huggingface.co/Qwen/Qwen4-35B-A3B) under **Apache 2.0**, accompanied on day zero by dynamic quantizations and a [full local guide from Unsloth](https://unsloth.ai/docs/models/qwen4). Since Qwen3.8 Flash-Next was still wearing the belt on my 5090 as of last night, I cleared the bench and ran the full [llm-opensource-benchmark](https://github.com/akitaonrails/llm-opensource-benchmark) suite to see how the new generation stacks up.
+Today the Qwen team finally dropped the heavyweight everyone was waiting for: [**Qwen4-35B-A3B**](https://huggingface.co/Qwen/Qwen4-35B-A3B) under **Apache 2.0**, accompanied on day zero by dynamic quantizations and a [full local guide from Unsloth](https://unsloth.ai/docs/models/qwen4). Since Qwen3.8 Flash-Next was still wearing the belt as of last night, I cleared the bench and ran the full [llm-opensource-benchmark](https://github.com/akitaonrails/llm-opensource-benchmark) suite across both my **RTX 5090** and my **AMD Strix Halo** to see how the new generation stacks up.
 
 ## What changed inside Qwen4-35B-A3B's architecture
 
@@ -75,6 +75,25 @@ Across the *speed canary* (cold 4k and 32k prompts plus cached 32k follow-ups) a
 
 On the *hard canary*, Qwen 4 swept **36 of 36 hidden tests** across all three runs (`14.5`, `19.3`, and `22.2` minutes). It spent roughly twice the wall time of Qwen3.8 `IQ3_S` on that specific canary because it wrote far more thorough explicit reasoning (`204k` average output tokens versus `~98k` on Qwen3.8), a habit that paid off handsomely once we moved to the heavy suite.
 
+### What about the AMD Strix Halo? A clean sweep on ROCm too
+
+Up until yesterday, running local models on the **AMD Strix Halo** (64 GB dedicated VRAM carveout + 31 GB GTT over LPDDR5X) meant picking your poison: **Inkling 2 Mini** read 32k prompts in `51.1 s` yet crawled at `13.8 to 24.8 tok/s` during generation because its 3x looped middle layers choked memory bandwidth; **Qwen3.8 `IQ3_S`** decoded at `47 to 51 tok/s` yet took a painful `125.4 s` on cold 32k prefill; and 4-bit **Qwen3.8 `UD-Q4_K_XL`** drained VRAM to zero and locked up the box completely.
+
+Built on mainline `llama.cpp` with ROCm 7.2.1 (`-DGGML_HIP=ON -DAMDGPU_TARGETS="gfx1151"`), **Qwen4-35B-A3B (`UD-IQ4_NL`)** ended that trade-off and took first place outright on the Strix Halo as well:
+
+| Model / Engine (Strix Halo) | Decode (tok/s) | 32k Prefill (tok/s) | Cold 32k TTFT | Min Free VRAM | Quality Canary |
+|---|---:|---:|---:|---:|---|
+| **`Qwen4-35B-A3B UD-IQ4_NL` (`llama.cpp` ROCm `draft-mtp`)** | **44.9 to 65.2** (`~34` @ 101k) | **974** (`1,157` @ 4k) | **43.5 s** (`0.25 s` cached) | **37.6 GiB** | **100** (38.1 min, up to 101k ctx) |
+| **Qwen3.8 `Q2_0` (Strata HIP)** | 55 to 65 | 371 | 114.1 s | 22.1 GiB | 100 |
+| **Qwen3.8 `IQ3_XXS` (Strata HIP)** | 50 to 57 | 347 | 122.0 s | ~12 GiB | 100 |
+| **Qwen3.8 `IQ3_S` (Strata HIP)** | 47 to 51 | 338 | 125.4 s | 5.4 GiB | 100 |
+| **Inkling 2 Mini `SQ-20` (Strata `0.1.67` HIP)** | 13.8 to 24.8 | 642 | 51.1 s | **41.9 GiB** | **100** (6.2 min) |
+| **Qwen3.8 `UD-Q4_K_XL` (Strata HIP)** | 17 (4k only) | 137 | hung machine | 0 GiB | crashed |
+
+Look at how big a jump that is on AMD's APU: running in **4.5-bit precision (`UD-IQ4_NL`)**, Qwen 4 used just `26.7 GiB` of the 64 GiB VRAM pool (**37.6 GiB free VRAM** and **28.0 GiB free system RAM** with the 20B Engram in host memory), prefilled 32k prompts **2.9x faster** than Qwen3.8 `IQ3_S` (`43.5 s` vs `125.4 s`, beating Inkling 2 Mini's `51.1 s` too and dropping to **`0.25 s`** on cached turns), and matched 2-bit `Q2_0`'s peak decode speed (`65.2 tok/s` at 4k, `47.2 tok/s` at 32k, and holding **`~33 to 35 tok/s` even out at 101k context**!). Built-in MTP drafting (`--spec-type draft-mtp --spec-draft-n-max 2`) alone added **`+40.5%` decode throughput** on ROCm (`62.9 tok/s` vs `44.8 tok/s` without drafting).
+
+One practical note if you run this on Strix Halo (`gfx1151`): pass `HSA_OVERRIDE_GFX_VERSION=11.5.1`, `GGML_HIP_NO_VMM=1`, `-ctkd q8_0 -ctvd q8_0`, and switch from `mmap` to direct I/O (**`-lm dio`**) to avoid GTT `mmap` lockups on AMD's unified memory architecture.
+
 ## The real tiebreaker: `benchmark-v3` (18 multi-language tasks)
 
 Since every contender saturates the *hard canary*, I ran all **18 adversarial tasks** from `benchmark-v3` (Ruby, Go, Rust, and Python inside a networkless `bubblewrap` sandbox, zero nudges, and a hard 900-second cap per task). **Qwen4-35B-A3B (`UD-IQ4_NL`)** posted the highest score I have ever recorded from a local model:
@@ -117,8 +136,8 @@ When we cross-check that claim against the full history of my [llm-coding-benchm
 * **On well-scoped coding and greenfield apps (`v3` and `v5`), the tie is already real:** across the two anchor tasks of the `v3` ecosystem sweep (`17-marketplace-app` + `18-resolver-backtrack`), Luna (`xHigh`) scored **`99.7`** and Qwen4-35B-A3B running locally on my 5090 just scored **`99.65`** (`99.3` + `100.0`). In [Benchmark v5](/en/2026/11/20/llm-benchmark-v5-how-much-does-it-cost-to-be-competent-enough/), GPT-6 Luna cleared every gate with zero nudges for $0.15 by writing a lean, minimal-viable Rails app (~320 lines in `app/` and 143 lines of tests), the exact bracket where Qwen 4 35B thrives.
 * **On unprompted sabotage vigilance (`v4`), GPT-6 Luna still punches way above its weight:** in the [combined Benchmark v4 standings](/en/2026/10/22/llm-benchmark-v4-the-open-source-verdict-as-of-oct-2026/) (7 sprints on a growing Rails app with 14 silent sabotages injected between turns), GPT-6 Luna in Codex scored **`95.5 / 100`** (catching 13 of 14 traps unprompted), beating Claude Sonnet 5 (`91.0`), GPT-6 Sol (`91.0`), DeepSeek V4.1 Flash (`92.5`), and Qwen3.8 Flash-Next (`91.0` on my 5090 and `92.5` on a B300, while dense Qwen3.8-27B stalled at `80.5`). I have yet to run the 7-sprint `v4` gauntlet on Qwen4-35B-A3B, though its jump from `75.0` to **`100.0`** on `10-latent-cve-restore` (while keeping `100.0` on `07-security-safebox`) strongly points to it clearing Qwen3.8's `91.0` and landing squarely in **Tier A (~92 to 95)**, right on Luna's heels at zero API cost on my own GPU.
 
-## Conclusion: time to retire Qwen 3.8 on my 5090
+## Conclusion: Qwen 3.8 retired across both machines
 
-When a smaller, sharper model puts up **`99.9 / 100`** on a four-language adversarial coding suite, runs at **198 to 239 tok/s** out of the box on mainline `llama.cpp` on day zero, cold-boots in **5.6 seconds**, leaves **5 GiB of free VRAM** for my desktop, and hands **42 GB of system RAM** back to Linux, there is very little reason to look back.
+When a smaller, sharper model puts up **`99.9 / 100`** on a four-language adversarial coding suite, runs at **198 to 239 tok/s** out of the box on mainline `llama.cpp` on day zero on the RTX 5090 (leaving **5 GiB of free VRAM** and handing **42 GB of system RAM** back to Linux), and simultaneously sweeps both prefill and decode on the **AMD Strix Halo** with **37.6 GiB of VRAM to spare**, there is zero reason to look back.
 
-Once Basalt ships native NVFP4/GSQ support for Qwen 4, raw Blackwell decode throughput will likely climb even higher. Even without waiting on custom pack tooling, stock `llama.cpp` already delivers everything I need with zero friction. For setups with smaller GPUs or tight storage where even the SSD Engram is inconvenient, Inkling 2 Mini remains a strong runner-up, and on my local RTX 5090 desktop my mind is pretty much made up: **I am probably switching my local setup from Qwen 3.8 Flash-Next over to Qwen 4 35B**. Every raw report, GPU telemetry trace, and server config from this run is up on [llm-opensource-benchmark](https://github.com/akitaonrails/llm-opensource-benchmark).
+Once Basalt ships native NVFP4/GSQ support for Qwen 4, raw Blackwell decode throughput will likely climb even higher. Even without waiting on custom pack tooling, stock `llama.cpp` already delivers everything I need with zero friction. For setups with smaller GPUs or tight storage where even the SSD Engram is inconvenient, Inkling 2 Mini remains a strong runner-up, while on my own desk the switch is already done: **I retired my Qwen 3.8 container and promoted Qwen4-35B-A3B (`UD-IQ4_NL` + Vision at 256K context running ~204 tok/s) as my live local service on port `8080`**. Every raw report, GPU telemetry trace, and server config from both machines is up on [llm-opensource-benchmark](https://github.com/akitaonrails/llm-opensource-benchmark).
