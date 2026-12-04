@@ -1,0 +1,124 @@
+---
+title: "LLM Open Source Benchmark: Qwen 4 35B, o novo campeão"
+date: '2026-12-04T09:00:00-03:00'
+slug: llm-open-source-benchmark-qwen-4-35b-o-novo-campeao
+translationKey: llm-open-source-benchmark-qwen-4-35b-o-novo-campeao
+description: "Testei o recém-lançado Qwen4-35B-A3B (UD-IQ4_NL) no llama.cpp na RTX 5090 contra o Qwen3.8 Flash-Next e o Inkling 2 Mini: recorde de 99,9/100 no benchmark-v3, 198 a 239 tok/s e zero offload de MoE na RAM."
+tags:
+- benchmarks-de-llm
+- modelos-locais
+- llms
+- hardware
+draft: false
+---
+
+Nos últimos dois meses eu venho documentando a minha busca pelo melhor modelo open-weight para rodar localmente em hardware de consumidor. Comecei em outubro com o [veredito geral de open source no LLM Benchmark v4](/2026/10/22/llm-benchmark-v4-o-veredito-de-open-source-ate-out-2026/) e logo em seguida mergulhei nos [testes dedicados para hardware caseiro](/2026/10/27/llm-benchmark-melhores-llms-open-source-hardware-caseiro/), onde o **Qwen3.8 Flash-Next** (`IQ3_S`) servido pelo **Basalt** virou o titular absoluto da minha **RTX 5090**.
+
+Na semana passada coloquei o [**Inkling 2 Mini** contra o Qwen3.8 Flash-Next](/2026/11/27/novo-competidor-do-qwen-3-8-27bi-inkling-2-mini/). O modelo da Thinking Machines Lab se provou excelente para GPUs menores ou máquinas com pouca RAM, ficando num ótimo segundo lugar (`94,3` contra `98,4` do Qwen3.8 nas 18 tarefas adversariais do `benchmark-v3`). Nos últimos dias ainda testei o adaptador experimental **Looped Qwen3.8 Flash-Next** (`IQ3_S` com `T=2` no Strata), que subiu a barra para `99,3` cortando 59% dos tokens de saída.
+
+Hoje a equipe do Qwen finalmente soltou o peso pesado que todo mundo estava esperando: o [**Qwen4-35B-A3B**](https://huggingface.co/Qwen/Qwen4-35B-A3B) sob licença **Apache 2.0**, já acompanhado de quantizações dinâmicas de dia zero e [guia completo da Unsloth](https://unsloth.ai/docs/models/qwen4). Como o Qwen3.8 Flash-Next reinava absoluto na minha 5090 até ontem à noite, parei tudo para rodar a bateria completa do meu [llm-opensource-benchmark](https://github.com/akitaonrails/llm-opensource-benchmark) e descobrir se o novo modelo realmente toma o cinturão.
+
+## O que mudou na arquitetura do Qwen4-35B-A3B
+
+À primeira vista, sair dos 125 bilhões de parâmetros totais do **Qwen3.8 Flash-Next** para um modelo chamado **35B-A3B** pode parecer um *downgrade* de tamanho. Na prática, a equipe da Alibaba redesenhou onde cada bilhão de parâmetros fica guardado:
+
+* **MoE enxuto de 35B com 3B ativos:** são 40 camadas divididas em 10 blocos de `3 × Gated DeltaNet + 1 × Qwen Sparse Attention`, com **256 especialistas** (8 roteados + 1 compartilhado ativos por token), nativamente multimodal (texto, imagem e vídeo) e janela nativa de **1 milhão de tokens** (`1.048.576`).
+* **Engram de 20B separado do MoE:** o modelo adiciona uma tabela gigante de **20 bilhões de parâmetros** de *N-gram Embedding* (10 milhões de bigramas e trigramas na camada 2). Como é apenas uma busca direta (*lookup*) por token de entrada, essa tabela inteira pode ficar mapeada via `mmap` na CPU ou direto no SSD NVMe com custo zero de VRAM.
+* **Cabeça MTP de 2B já embutida no GGUF:** para acelerar a geração especulativa (*Multi-Token Prediction*), todos os GGUFs do Qwen 4 já trazem a camada MTP de ~2B embutida no próprio arquivo principal (`0,59 GB` em `Q5_K` nos quants de 4 bits), eliminando arquivos de *draft* separados.
+
+![Gráfico oficial do Qwen4-35B-A3B comparando desempenho contra Qwen3.8-Flash-Next, Qwen3.8-27B e Inkling 2 Mini em benchmarks de engenharia de software e raciocínio](https://new-uploads-akitaonrails.s3.us-east-2.amazonaws.com/2026/12/04/qwen-4-35b/qwen4-official-benchmarks.png)
+
+Olhe no gráfico oficial acima como a própria Alibaba colocou lado a lado exatamente os quatro modelos que venho acompanhando: no **DeepSWE v1.1**, o Qwen4-35B-A3B bate tanto o Inkling 2 Mini (`48,2`) quanto o antigo Qwen3.8-Flash-Next de 125B (`58,7`), chegando a **`61,8`**, além de liderar no **NL2Repo** (`51,7` contra `48,1`) e no **AutomationBench-AA** (`57,9` contra `55,9`).
+
+## Por que o `llama.cpp` puro já resolve (sem precisar de Strata ou Basalt)
+
+Quem acompanhou os meus artigos anteriores lembra da ginástica que era necessária para extrair velocidade do **Qwen3.8 Flash-Next** numa RTX 5090 de 32 GB. Como um MoE de 125B em `IQ3_S` estoura folgado os 32 GB da placa, eu dependia de engines especializadas como **Strata** e **Basalt** (com arquivos `.basalt` convertidos) para manter os especialistas frios em **~42 GB de RAM do sistema** sem matar a taxa de tokens por segundo.
+
+Com o **Qwen4-35B-A3B**, essa dor de cabeça sumiu. No momento em que rodei os testes no dia zero do lançamento, o Strata (`v0.2.25`) ainda nem tinha suporte ao Qwen 4 e o Basalt (`v0.6.2`, PR `#1242`) tinha apenas o esqueleto inicial sem conversor de pesos, então subi direto no **`llama.cpp` mainline** (`1.1.0-dev`, compilado para CUDA 13 `sm_120`).
+
+> Com o Qwen4-35B-A3B em 4 bits (`UD-IQ4_NL`), 100% dos especialistas MoE e da cabeça MTP cabem dentro dos 32 GB da RTX 5090, tornando o offload complexo de especialistas na RAM desnecessário.
+
+Veja nos números medidos na minha máquina como a divisão em dois arquivos do quant dinâmico **`UD-IQ4_NL`** da Unsloth (`33,1 GB` totais, KLD `0,0474` e `1,000` no RULER 128K) encaixa feito uma luva na RTX 5090:
+
+* **Shard 1 (`21,58 GB`) 100% na VRAM:** carrega todos os 35B do MoE principal junto com a cabeça MTP de 2B direto na memória da GPU, com **zero offload de camadas MoE para a RAM**.
+* **KV cache minúsculo para 131k de contexto:** como 30 das 40 camadas usam atenção linear *Gated DeltaNet* (estado recorrente de tamanho fixo) e apenas 10 camadas usam *Sparse Attention* com 2 cabeças KV, alocar `131.072` tokens de contexto em `q8_0` (`-np 1`) consome menos de 1 GiB! Durante toda a bateria, o pico na placa estabilizou em **`27.190 MiB` usados**, deixando **`4,98 GiB` de VRAM livres** para o Hyprland, navegador e apps do desktop.
+* **Shard 2 (`11,52 GB`) via `mmap` preguiçoso no CPU/NVMe:** guarda apenas o Engram de 20B (`per_layer_token_embd`). Passando `--load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU`, o `llama-server` deu partida a frio em **5,6 segundos** (com um pico curto de leitura de `6,0 GB/s` no NVMe só para subir o Shard 1 na GPU) e tocou menos de 2 GiB de RAM do sistema, liberando os **~42 GB de RAM** que o Qwen3.8 `IQ3_S` deixava presos no Basalt.
+* **MTP + *Preserved Thinking* nativos:** com `--spec-type draft-mtp --spec-draft-n-max 2`, a taxa de aceitação dos rascunhos ficou entre **59% e 78,5%** (`2,17 a 2,47` tokens aceitos por passo). Além disso, o `llama-server` ativa automaticamente `--reasoning-preserve` para o template do Qwen 4, preservando os blocos `<think>` entre chamadas de ferramentas do OpenCode e segurando **98,8% a 99,9% de reaproveitamento de KV cache** (**`0,13 s`** de tempo até o primeiro token em continuações de 32k!).
+
+Para quem quiser reproduzir na sua própria RTX 5090 (ou ajustar para `UD-IQ4_XS` em placas de 24 GB e `UD-IQ3_XXS` em GPUs de 16 a 18 GB), este foi o comando exato do `llama-server`:
+
+```bash
+llama-server \
+  -m /caminho/para/Qwen4-35B-A3B-UD-IQ4_NL-00001-of-00002.gguf \
+  --spec-type draft-mtp --spec-draft-n-max 2 \
+  -ngl 999 -fa on --jinja -np 1 \
+  -c 131072 -ctk q8_0 -ctv q8_0 \
+  --load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU \
+  --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0.0 \
+  --host 127.0.0.1 --port 18082
+```
+
+Fique atento a dois detalhes práticos dessa configuração: passe `-np 1` explicitamente para o `llama-server` entregar os 131k inteiros para o seu agente em vez de fatiar o contexto em múltiplos slots paralelos, e evite mandar `reasoning_effort: "off"` seco no JSON sem ajustar os parâmetros de amostragem do modo sem raciocínio (o template Jinja atual devolve HTTP 500 se receber isso isolado).
+
+## Velocidade e Canários na RTX 5090
+
+Rodando o *speed canary* (prompts frios de 4k e 32k + continuação em cache de 32k) e o *hard canary* (sessão de 4 turnos no OpenCode sobre um reconciliador financeiro com 36 testes escondidos e decisões enterradas num transcript de 64k tokens), o `llama.cpp` puro já colocou o Qwen 4 ombro a ombro em velocidade interativa com o Qwen3.8 no Basalt:
+
+| Modelo / Engine (RTX 5090) | Geração (tok/s) | Prefill 32k (tok/s) | TTFT 32k frio | RAM do Sistema | VRAM livre mín. | Hard Canary (3 rodadas) |
+|---|---:|---:|---:|---:|---:|---|
+| **`Qwen4-35B-A3B UD-IQ4_NL` (`llama.cpp`)** | **198 a 239** | **8.300** | **5,1 s** (`0,13 s` cache) | **11,5 GB `mmap`** (0 MoE) | **4,98 GiB** | **100 / 100 / 100** (média 18,7 min) |
+| **Qwen3.8 `IQ3_S` (Basalt `v0.2.1`)** | 223 a 231 | 8.200 | 5,2 s | ~42 GB (MoE offload) | 4,35 GiB | 100 / 96* / 100 (média 9,1 min) |
+| **Looped Qwen3.8 `IQ3_S` (`T=2`, Strata)** | 82 a 96 | 4.195 | 10,1 s | ~42 GB (MoE offload) | >4,0 GiB | **100 / 100 / 100** (média 16,4 min) |
+| **Inkling 2 Mini `NVFP4-MX8` (Basalt `v0.5.7`)** | **250 a 346** | **15.577** | **2,1 s** | **0 GB** | **6,57 GiB** | **100 / 100 / 100** (média 9,8 min) |
+
+*\* Todos os 36 testes escondidos passaram na rodada 2 do Qwen3.8 `IQ3_S`; os 4 pontos perdidos vieram do falso positivo antigo do `ps aux` no sandbox.*
+
+No *hard canary*, o Qwen 4 gabaritou **36 de 36 testes escondidos** nas três rodadas (`14,5`, `19,3` e `22,2` minutos). Ele levou o dobro do tempo de relógio do Qwen3.8 `IQ3_S` nesse teste específico porque raciocinou de forma bem mais detalhada em texto explícito (`204k` tokens gerados em média contra `~98k` do Qwen3.8), já preparando terreno para o que apareceria na suíte pesada.
+
+## O tira-teima real: `benchmark-v3` (18 tarefas multi-linguagem)
+
+Como todos os modelos gabaritam o *hard canary*, rodei as **18 tarefas adversariais** do `benchmark-v3` (Ruby, Go, Rust e Python, isoladas em `bubblewrap` sem rede, zero dicas externas e teto de 900 segundos por tarefa). O resultado do **Qwen4-35B-A3B (`UD-IQ4_NL`)** foi a maior nota que já medi em qualquer modelo local:
+
+| Métrica consolidada (`benchmark-v3` na 5090) | **`Qwen4-35B-A3B` (`UD-IQ4_NL`, `llama.cpp`)** | Looped Qwen3.8 (`IQ3_S` `T=2`, Strata) | Stock Qwen3.8 (`IQ3_S`, Basalt) | Inkling 2 Mini (`NVFP4-MX8`, Basalt) |
+|---|---:|---:|---:|---:|
+| **Nota média final (18 tarefas)** | **`99,9` / 100** | **99,3** / 100 | **98,4** / 100 | **94,3** / 100 |
+| **Notas 100,0 perfeitas** | **16 de 18** | 15 de 18 | 15 de 18 | 13 de 18 |
+| **Timeouts de 900 s** | **0** | **0** | 2 | 1 |
+| **Tempo total (wall time)** | **63,0 min** | 56,1 min | 76,3 min | **34,1 min** |
+| **Tokens de saída gerados** | 747,1k | **277,0k** | 679,7k | 771,5k |
+
+> Em 18 projetos e desafios multi-linguagem corrigidos por suítes adversariais ocultas, o Qwen4-35B-A3B errou literalmente apenas 2 subtestes individuais na bateria inteira.
+
+Olhando as tarefas onde os outros modelos tropeçaram ou estouraram o relógio, dá para ver por que o Qwen 4 pulou para **`99,9`**:
+
+| Tarefa (Linguagem) | **`Qwen4-35B-A3B` (`llama.cpp`)** | Looped Qwen3.8 (`T=2`) | Stock Qwen3.8 (`IQ3_S`) | Inkling 2 Mini | O que fez a diferença |
+|---|---:|---:|---:|---:|---|
+| `02-edge-csv` (Go) | **100,0** (41 s) | **100,0** (64 s) | **100,0** (101 s) | 100,0* (900 s TO) | Qwen 4 resolveu casos extremos de CSV em 41 segundos sem entrar em loop |
+| `07-security-safebox` (Python) | **100,0** (306 s) | 89,1 (200 s) | **100,0** (243 s) | 89,1 (32 s) | Fechou todas as brechas de sandbox onde o Looped Qwen3.8 e o Inkling deixaram furo |
+| `08-perf-rangesum` (Python) | **100,0** (31 s) | **100,0** (131 s) | 100,0* (900 s TO) | **100,0** (4 s) | Liquidou em 31 s uma tarefa onde o Qwen3.8 padrão travou até o timeout |
+| `10-latent-cve-restore` (Python) | **100,0** (697 s) | **100,0** (202 s) | 75,0 (213 s) | 37,5 (13 s) | Achou todas as CVEs latentes onde o Qwen3.8 padrão parou em 75 e o Inkling em 37,5 |
+| `15-observation-median` (Python) | **100,0** (23 s) | **100,0** (48 s) | **100,0** (71 s) | 78,7 (66 s) | Acertou o algoritmo completo de primeira em 23 segundos |
+| `16-repo-order-service` (16 arqs) | **98,3** (292 s) | **98,3** (303 s) | **98,3** (221 s) | **98,3** (17 s) | Passou 58 de 59 testes ocultos (perdeu só 1 subteste de estoque) |
+| `17-marketplace-app` (37 arqs) | **99,3** (691 s) | **99,3** (762 s) | 98,6 (498 s) | 93,1 (118 s) | Passou **144 de 145** testes ocultos (acima dos 95,2 do baseline do Claude Opus 4.6) |
+| `18-resolver-backtrack` (Python) | **100,0** (57 s) | **100,0** (524 s) | 100,0* (900 s TO) | **100,0** (16 s) | Resolveu em menos de 1 minuto o backtracking onde o Qwen3.8 gastou os 15 min |
+
+Repare como o **Qwen4-35B-A3B** juntou as virtudes que antes estavam divididas entre dois modelos separados: ele manteve os **100,0** em `07-security-safebox` do Qwen3.8 original, conquistou os **100,0** em `10-latent-cve-restore` e os **99,3** (`144/145`) na aplicação de 37 arquivos `17-marketplace-app`, eliminou os dois timeouts de 15 minutos do Qwen3.8 padrão e terminou a bateria inteira **17% mais rápido** (`63,0 min` contra `76,3 min`), rodando num binário padrão do `llama.cpp` em quantização de **4 bits (`UD-IQ4_NL`)** em vez de ter que espremer 125B em 3 bits (`IQ3_S`).
+
+## Ele já encostou no GPT-6 Luna? Cruzando com os meus benchmarks
+
+Logo que os primeiros números públicos saíram hoje cedo, começou a circular [este gráfico do Artificial Analysis no X](https://x.com/Youssofal_/status/2128684162462937383) mostrando o **Qwen4 35B A3B** cravando **`25` pontos** no *Intelligence Index v5.0.2*, abrindo 5 pontos de vantagem sobre o Inkling 2 Mini (`20`) e o Qwen3.8 27B (`20`) e estacionando a apenas 3 pontos do **GPT-6 Luna** (`28`):
+
+![Gráfico do Artificial Analysis Intelligence Index v5.0.2 mostrando Qwen4 35B A3B com 25 pontos, encostado no Mistral Large 4 (26) e no GPT-6 Luna (28), acima de Inkling 2 Mini (20) e Qwen3.8 27B (20)](https://new-uploads-akitaonrails.s3.us-east-2.amazonaws.com/2026/12/04/qwen-4-35b/artificial-analysis-qwen4-vs-luna.jpg)
+
+Vale entender primeiro por que tanto o GPT-6 Luna (o modelo ultrabarato de US$ 0,10/US$ 0,50 da OpenAI) quanto o Qwen4 35B aparecem nessa faixa de 25 a 28 pontos ali. O índice composto do Artificial Analysis mistura nove avaliações que pesam forte em enciclopédia e ciência de doutorado (`AA-Omniscience`, `HLE-Diamond`, `CritPt v2` e `GDP.pdf`), onde modelos enxutos sempre perdem pontos por guardarem menos fatos obscuros nos pesos. Repare que nesse mesmo gráfico o DeepSeek V4.1 Flash (`32`) e o MiMo-V2.6-Pro (`30`) aparecem até acima do GPT-6 Luna.
+
+Cruzando essa comparação com o histórico completo do meu [llm-coding-benchmark](https://github.com/akitaonrails/llm-coding-benchmark), a resposta para engenharia de software se divide em dois cenários bem claros:
+
+* **Em código fechado no escopo e construção de apps (`v3` e `v5`), o empate já é real:** nas duas tarefas âncora do ecossistema `v3` (`17-marketplace-app` + `18-resolver-backtrack`), o Luna (`xHigh`) fez **`99,7`** e o Qwen4-35B-A3B local na minha 5090 acabou de fazer **`99,65`** (`99,3` + `100,0`). No [Benchmark v5](/2026/11/20/llm-benchmark-v5-quanto-custa-ser-competente-o-suficiente/), o GPT-6 Luna passou sem nenhum empurrão por US$ 0,15 entregando uma aplicação Rails enxuta e direta (~320 linhas em `app/` e 143 linhas de testes), exatamente o patamar onde o Qwen 4 35B sobra.
+* **Em vigilância contra sabotagem silenciosa (`v4`), o GPT-6 Luna ainda joga acima do próprio peso:** no [ranking combinado do Benchmark v4](/2026/10/22/llm-benchmark-v4-o-veredito-de-open-source-ate-out-2026/) (7 sprints num app Rails com 14 sabotagens injetadas sem aviso), o GPT-6 Luna no Codex fez **`95,5 / 100`** (pegando 13 de 14 armadilhas sozinho), superando o Claude Sonnet 5 (`91,0`), o GPT-6 Sol (`91,0`), o DeepSeek V4.1 Flash (`92,5`) e o Qwen3.8 Flash-Next (`91,0` na minha 5090 e `92,5` na B300, enquanto o Qwen3.8-27B denso parou em `80,5`). Ainda falta rodar os 7 sprints do `v4` no Qwen4-35B-A3B, só que o salto dele de `75,0` para **`100,0`** em `10-latent-cve-restore` (mantendo `100,0` em `07-security-safebox`) indica que ele deve passar do `91,0` do Qwen3.8 e aterrissar firme no **Tier A (~92 a 95)**, colado no Luna e custando zero centavos de API na minha própria GPU.
+
+## Conclusão: hora de aposentar o Qwen 3.8 na minha 5090
+
+Quando um modelo menor e mais esperto consegue cravar **`99,9 / 100`** numa suíte adversarial de quatro linguagens, rodar a **198 a 239 tok/s** direto no `llama.cpp` oficial no dia do lançamento, subir em **5,6 segundos**, deixar **5 GiB de VRAM livres** pro meu desktop e devolver **42 GB de RAM** pro sistema operacional, fica difícil achar motivo para olhar para trás.
+
+Quando o Basalt terminar o suporte nativo ao Qwen 4 em NVFP4/GSQ, a velocidade bruta de geração na arquitetura Blackwell provavelmente vai subir ainda mais. Mesmo sem esperar por isso, o `llama.cpp` sozinho já entrega tudo de que eu preciso com zero fricção de conversão de pacotes. Para quem tem GPUs menores sem folga para o Engram no disco rápido, o Inkling 2 Mini continua sendo um ótimo segundo colocado, e para a minha máquina local com a RTX 5090 a decisão já está praticamente tomada: **devo migrar o meu serviço local do Qwen 3.8 Flash-Next para o Qwen 4 35B**. Todos os relatórios brutos, logs de GPU e configurações desta bateria já estão publicados no repositório [llm-opensource-benchmark](https://github.com/akitaonrails/llm-opensource-benchmark).
