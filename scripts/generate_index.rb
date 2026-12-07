@@ -28,6 +28,7 @@ ALLOWED_TAGS = {
 }.transform_values(&:freeze).freeze
 
 FEATURED_POSTS = [
+  ['2026-12-07', 'Como Dario ameaça o mundo pra conseguir seu controle', '/2026/12/07/como-dario-ameaca-o-mundo-pra-conseguir-seu-controle/'],
   ['2026-12-04', 'LLM Open Source Benchmark: Qwen 4 35B, o novo campeão', '/2026/12/04/llm-open-source-benchmark-qwen-4-35b-o-novo-campeao/'],
   ['2026-12-03', 'Checando segurança de seus web apps com ARTEX', '/2026/12/03/checando-seguranca-de-seus-web-apps-com-artex/'],
   ['2026-12-01', 'Como fazer recomp de jogos com REA?', '/2026/12/01/como-fazer-recomp-de-jogos-com-rea/'],
@@ -70,6 +71,7 @@ FEATURED_POSTS = [
 ].freeze
 
 FEATURED_POSTS_EN = [
+  ['2026-12-07', 'How Dario Threatens the World to Get His Control', '/en/2026/12/07/how-dario-threatens-the-world-to-get-his-control/'],
   ['2026-12-04', 'LLM Open Source Benchmark: Qwen 4 35B, the New Champion', '/en/2026/12/04/llm-open-source-benchmark-qwen-4-35b-the-new-champion/'],
   ['2026-12-03', "Checking Your Web Apps' Security with ARTEX", '/en/2026/12/03/checking-your-web-apps-security-with-artex/'],
   ['2026-12-01', 'How to Recomp Retro Games with REA?', '/en/2026/12/01/how-to-recomp-retro-games-with-rea/'],
