@@ -223,7 +223,7 @@ Juntando o que funcionou no SoR3, esta é a lista do que eu colocaria em qualque
 - **Continuação forçada pelo harness.** O `/goal` do OpenCode ou equivalente. Prompt pedindo pra não parar não resolve.
 - **Orçamento de contexto.** Arquivos de estado curtos, registros longos separados, grep em vez de reler tudo.
 - **Uma fatia jogável cedo na fila.** Sem isso, ele pode passar centenas de traces sem nunca produzir algo que uma pessoa consiga usar.
-- **Limite de *thinking* e de saída no servidor**, mais um supervisor de processo. Foi o que faltou pra evitar as 5 horas de `llama-server` travado.
+- **Limite de *thinking* e de saída no servidor**, mais um supervisor de processo. Foi o que faltou pra evitar as 5 horas de `llama-server` travado (detalho a configuração exata logo abaixo).
 
 Em formato de instrução, a parte central fica mais ou menos assim (em inglês, como eu mando pros agentes):
 
@@ -245,6 +245,34 @@ summary or "next steps". Owner-only questions go to docs/QUESTIONS.md.
 ```
 
 > Regra anti-drift sem ordem de prioridade e sem orçamento de parada só troca um problema pelo outro. O frontier com "nunca chute" ainda entrega e às vezes desvia. O modelo pequeno com "nunca chute" fica verificando pra sempre.
+
+### "E se aumentar o *reasoning effort*?" Por que pensar mais chega a atrapalhar
+
+Depois que fechei o post-mortem, surgiu uma dúvida óbvia: será que o Qwen 4 rodou num nível baixo ou médio de raciocínio por padrão, e subir o `reasoning_effort` pro máximo resolveria a falta de direção no SoR3? Fui abrir o `tokenizer.chat_template` embutido dentro do próprio GGUF (`Qwen4-35B-A3B-UD-IQ4_NL`) e os logs de slots do `llama-server` pra conferir.
+
+Apareceram três surpresas imediatas:
+
+1. **O padrão do Qwen 4 já é `high`.** Quando o OpenCode omite o campo `reasoning_effort`, o template Jinja injeta `Reasoning effort is set to high.` em todo turno. Tanto os `99,9 / 100` do benchmark quanto as 48 horas inteiras do SoR3 **já rodaram em `high`**.
+2. **O nível `"medium"` nem existe.** O template aceita apenas `off`, `low`, `high` e `xhigh`; qualquer cliente configurado para mandar `"medium"` ou `"max"` toma erro HTTP 400 na validação do `llama-server`.
+3. **Subir para `xhigh` (ou deixar `high` sem teto) piora sessões longas.** Sem `--reasoning-budget` definido (`-1` ilimitado por padrão), turnos difíceis espiralam para mais de **20.920 tokens de `<think>`** numa única resposta (mais de 2 minutos pensando seguido), comendo a janela de saída de `32.768` tokens do OpenCode até truncar a chamada de ferramenta ou prender o agente em loops vazios de repetição.
+
+Na engenharia reversa 1:1, colocar o modelo pra "pensar mais" ajuda em problemas locais fechados e atrapalha no planejamento aberto:
+
+| Tipo de tarefa | Efeito de `high` / `xhigh` | Motivo prático |
+|---|---|---|
+| **Aritmética de instrução e sinal** (`jb` vs `jl`, M68k `bls` vs `ble`, ponto fixo `16.16`, `addr ^ 1`) | **Reduz bugs locais em 15% a 25%** | Conferir bits e flags passo a passo aproveita bem o rascunho explícito no `<think>`. |
+| **Codecs binários e formatos de tabela** (LZ em nibbles, mapas do VDP, ponteiros) | **Melhora acerto de primeira** | Explica por que o Qwen 4 acertou paletas CRAM, 12.000 bytes de tiles e pulo na primeira tentativa commitada. |
+| **Isolar divergência pontual no oráculo** (*"Frame 43 deu estado `0x00` em vez de `0x1C`"*) | **Onde o `xhigh` brilha** | Espaço de busca estreito com critério objetivo de falso ou verdadeiro. |
+| **Evitar simplificação inventada** (falha inicial do SoR2) | **Zero efeito sem oráculo** | Sem teste diferencial falhando, pensar mais só gera uma justificativa mais bonita pra unificar 21 inimigos numa função genérica. |
+| **Priorização e ritmo de longo prazo** (falha do SoR3) | **Aumenta o desgaste de contexto** | Um MoE de `3B` ativos continua cavando pistas em profundidade sem `QUEUE.md`, queimando contexto 3 a 4 vezes mais rápido (84 compactações em 48 h). |
+
+Tem ainda um efeito colateral direto na **VRAM e na qualidade do KV cache** numa GPU de 32 GB. Quando você estica o contexto pra 360 mil ou 380 mil tokens tentando absorver montanhas de `<think>` sem teto, sobra pouca margem na RTX 5090 (`~2,2 GiB` livres no pico) e você acaba empurrado para quantizar o KV cache em **4 bits (`q4_0`)**. Em engenharia reversa, `q4_0` no KV cache degrada a precisão justamente em cima de endereços hexadecimais parecidos (`0x004DCE` vs `0x004DE8`, offsets em `$FFF100`) ao longo da sessão, além de disputar memória de vídeo quando o editor da Godot 4 ou um renderizador Vulkan roda aberto na mesma placa.
+
+Com isso medido, ajustei a minha pilha local (`llama.cpp` + OpenCode) na direção oposta à de simplesmente "subir o esforço":
+
+- **Teto explícito de raciocínio (`--reasoning-budget`):** travei em `12288` tokens no perfil diário e `16384` no perfil de engenharia reversa, com mensagem automática de fechamento. Turnos normais (500 a 4.000 tokens de `<think>`) seguem intactos, e qualquer espiral fecha o `</think>` a tempo de sobrar `16K a 20K` tokens limpos pra chamada de ferramenta.
+- **Menos janela bruta, KV cache mais preciso (`q8_0` em `192K`):** como 30 das 40 camadas do Qwen 4 são *Gated DeltaNet* lineares (estado recorrente fixo) e só 10 usam *Sparse Attention*, manter `192K` de contexto com **KV cache de 8 bits (`q8_0`)** gasta menos de `1,5 GiB`, preserva cada endereço hexadecimal sem perda e deixa **`~4,5+ GiB` de VRAM livres** na RTX 5090 pra rodar a Godot 4 ao lado sem aperto (com `temp = 0.7` e `image-min-tokens = 1024` para o Qwen-VL enxergar capturas `320x224` no nível do pixel).
+- **Esforço por etapa no OpenCode:** expus apenas as variantes válidas (`off`, `low`, `high` e `xhigh`), usando **`low`** pra varredura mecânica de arquivos e inventário de símbolos, mantendo **`high` com teto** nos itens normais da fila e guardando o **`xhigh`** exclusivamente pra quando um frame específico diverge do oráculo de hardware.
 
 ## Minha opinião: frontier planeja, modelo pequeno executa
 
