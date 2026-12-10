@@ -28,6 +28,7 @@ ALLOWED_TAGS = {
 }.transform_values(&:freeze).freeze
 
 FEATURED_POSTS = [
+  ['2026-12-09', 'Frank Media Generation: Fiz um mini-Nano Banana self-hosted', '/2026/12/09/frank-media-generation-fiz-um-mini-nano-banana-self-hosted/'],
   ['2026-12-07', 'Tentando usar Qwen 4 35Bi num projeto de engenharia reversa com REA', '/2026/12/07/tentando-usar-qwen-4-35bi-num-projeto-de-engenharia-reversa-com-rea/'],
   ['2026-12-07', 'Como Dario ameaça o mundo pra conseguir seu controle', '/2026/12/07/como-dario-ameaca-o-mundo-pra-conseguir-seu-controle/'],
   ['2026-12-04', 'LLM Open Source Benchmark: Qwen 4 35B, o novo campeão', '/2026/12/04/llm-open-source-benchmark-qwen-4-35b-o-novo-campeao/'],
@@ -72,6 +73,7 @@ FEATURED_POSTS = [
 ].freeze
 
 FEATURED_POSTS_EN = [
+  ['2026-12-09', 'Frank Media Generation: I Built a Self-Hosted Mini-Nano Banana', '/en/2026/12/09/frank-media-generation-i-built-a-self-hosted-mini-nano-banana/'],
   ['2026-12-07', 'Trying to Use Qwen 4 35B on a Reverse Engineering Project with REA', '/en/2026/12/07/trying-qwen-4-35b-on-a-reverse-engineering-project-with-rea/'],
   ['2026-12-07', 'How Dario Threatens the World to Get His Control', '/en/2026/12/07/how-dario-threatens-the-world-to-get-his-control/'],
   ['2026-12-04', 'LLM Open Source Benchmark: Qwen 4 35B, the New Champion', '/en/2026/12/04/llm-open-source-benchmark-qwen-4-35b-the-new-champion/'],
