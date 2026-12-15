@@ -28,6 +28,7 @@ ALLOWED_TAGS = {
 }.transform_values(&:freeze).freeze
 
 FEATURED_POSTS = [
+  ['2026-12-15', 'Orchestrando com Claude/GPT e delegando pra Qwen 4 35bi: Vale a pena?', '/2026/12/15/orchestrando-com-claude-gpt-e-delegando-pra-qwen-4-35bi-vale-a-pena/'],
   ['2026-12-10', 'Reescrevi meu Frank Mega, de Rails pra Rust/Topcoat', '/2026/12/10/reescrevi-meu-frank-mega-de-rails-pra-rust-topcoat/'],
   ['2026-12-09', 'Frank Media Generation: Fiz um mini-Nano Banana self-hosted', '/2026/12/09/frank-media-generation-fiz-um-mini-nano-banana-self-hosted/'],
   ['2026-12-07', 'Tentando usar Qwen 4 35Bi num projeto de engenharia reversa com REA', '/2026/12/07/tentando-usar-qwen-4-35bi-num-projeto-de-engenharia-reversa-com-rea/'],
@@ -74,6 +75,7 @@ FEATURED_POSTS = [
 ].freeze
 
 FEATURED_POSTS_EN = [
+  ['2026-12-15', 'Orchestrating with Claude/GPT and Delegating to Qwen 4 35B: Is It Worth It?', '/en/2026/12/15/orchestrating-with-claude-gpt-and-delegating-to-qwen-4-35b-is-it-worth-it/'],
   ['2026-12-10', 'I Rewrote My Frank Mega, from Rails to Rust/Topcoat', '/en/2026/12/10/i-rewrote-my-frank-mega-from-rails-to-rust-topcoat/'],
   ['2026-12-09', 'Frank Media Generation: I Built a Self-Hosted Mini-Nano Banana', '/en/2026/12/09/frank-media-generation-i-built-a-self-hosted-mini-nano-banana/'],
   ['2026-12-07', 'Trying to Use Qwen 4 35B on a Reverse Engineering Project with REA', '/en/2026/12/07/trying-qwen-4-35b-on-a-reverse-engineering-project-with-rea/'],
