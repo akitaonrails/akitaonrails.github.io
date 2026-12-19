@@ -28,6 +28,7 @@ ALLOWED_TAGS = {
 }.transform_values(&:freeze).freeze
 
 FEATURED_POSTS = [
+  ['2026-12-19', 'Muse Glimmer 1.5: o novo topo dos Open Weight locais', '/2026/12/19/muse-glimmer-1-5-o-novo-topo-dos-open-weight-locais/'],
   ['2026-12-15', 'Orchestrando com Claude/GPT e delegando pra Qwen 4 35bi: Vale a pena?', '/2026/12/15/orchestrando-com-claude-gpt-e-delegando-pra-qwen-4-35bi-vale-a-pena/'],
   ['2026-12-10', 'Reescrevi meu Frank Mega, de Rails pra Rust/Topcoat', '/2026/12/10/reescrevi-meu-frank-mega-de-rails-pra-rust-topcoat/'],
   ['2026-12-09', 'Frank Media Generation: Fiz um mini-Nano Banana self-hosted', '/2026/12/09/frank-media-generation-fiz-um-mini-nano-banana-self-hosted/'],
@@ -75,6 +76,7 @@ FEATURED_POSTS = [
 ].freeze
 
 FEATURED_POSTS_EN = [
+  ['2026-12-19', 'Muse Glimmer 1.5: The New King of Local Open-Weight Models', '/en/2026/12/19/muse-glimmer-1-5-the-new-king-of-local-open-weight-models/'],
   ['2026-12-15', 'Orchestrating with Claude/GPT and Delegating to Qwen 4 35B: Is It Worth It?', '/en/2026/12/15/orchestrating-with-claude-gpt-and-delegating-to-qwen-4-35b-is-it-worth-it/'],
   ['2026-12-10', 'I Rewrote My Frank Mega, from Rails to Rust/Topcoat', '/en/2026/12/10/i-rewrote-my-frank-mega-from-rails-to-rust-topcoat/'],
   ['2026-12-09', 'Frank Media Generation: I Built a Self-Hosted Mini-Nano Banana', '/en/2026/12/09/frank-media-generation-i-built-a-self-hosted-mini-nano-banana/'],
