@@ -28,27 +28,28 @@ The agent obeyed literally, every test passed, and one symptom jumped out immedi
 
 That bloat is the textbook symptom of **reinventing the wheel**. Ruby on Rails is one of the most complete web frameworks ever built: whenever you are in doubt prototyping any web application, Rails has you covered out of the box, from Active Record to Active Storage, from Action Cable to Hotwire, down to attribute encryption, rate limiting, and background queues.
 
-Topcoat (`0.12.1`), by contrast, is a young and deliberately slimmer framework: it handles the HTTP server, routing, typed server templates, Tailwind v4, Fluent localization, and basic SMTP mail very cleanly, while expecting you to bring your own components on top. When you fail to specify *which* community crates must fill those gaps, an LLM defaults to the fastest statistical path: writing entire infrastructure subsystems from scratch inside `src/`.
+Topcoat (`0.12.1`), by contrast, is a young and deliberately slimmer framework: it handles the HTTP server, routing, origin-header CSRF protection, sessions, encrypted cookies, typed forms, server templates, Tailwind v4, Fluent localization, and basic SMTP mail very cleanly, while expecting you to plug community crates on top for the rest. When you fail to demand that the agent check Topcoat's built-in modules and `crates.io` before writing code, an LLM defaults to the fastest statistical path: writing entire infrastructure subsystems from scratch inside `src/`.
 
 ![Three-column comparison tracing FrankMega from the batteries-included Rails 8.1 monolith to the 26,104-line bloated Rust v2.0 port and the idiomatic crate-backed v2.1 overhaul](https://new-uploads-akitaonrails.s3.us-east-2.amazonaws.com/2026/12/20/frank-mega-licoes/frankmega-three-stages-en.png)
 
 Auditing the `v2.0.0` tree closely revealed thousands of lines that had no business living inside an application repository:
 
+* **`src/middleware/session_csrf.rs` (1,262 lines):** a custom hidden-token CSRF layer, `_method=delete|patch` form-body rewriter, and bespoke session/flash cookie manager ignoring the built-in modules Topcoat already shipped.
 * **`src/services/mime_sniffer.rs` (953 lines):** a custom magic-byte scanner, ZIP archive reader, and Microsoft CFB/OLE container parser hand-written to imitate Rails's Marcel gem.
 * **`src/crypto/rails_verifier.rs` (781 lines):** a bespoke reimplementation of `ActiveSupport::MessageVerifier` using PBKDF2-HMAC-SHA1 key derivation solely to read Ruby-formatted signed cookies and tokens.
 * **`src/config.rs` (655 lines):** repetitive imperative `env::var` boilerplate carrying dead Rails-era environment keys.
 * **`src/crypto/webauthn_compat.rs` (649 lines):** a raw CBOR COSE public-key parser matching the `webauthn-ruby` gem layout and calling `WebauthnCore::new_unsafe_experts_only`.
 * **`src/middleware/rate_limit.rs` (609 lines):** a hand-rolled `Mutex<HashMap>` request limiter imitating `Rack::Attack`.
-* **`src/services/filename_sanitizer.rs` (567 lines) and `src/crypto/ar_encryption.rs` (384 lines):** custom upload filename sanitization alongside a clone of `ActiveRecord::Encryption`'s zlib-compressed AES-256-GCM JSON envelope.
-* **Bespoke formatters in `src/i18n.rs` and `downloads.rs`:** custom Latin transliteration tables, hand-coded bilingual relative-time pluralizers, and manual byte-unit formatting (`KiB`, `MiB`, `GiB`).
+* **`src/services/filename_sanitizer.rs` (567 lines), `src/services/mailer.rs` (475 lines), and `src/crypto/ar_encryption.rs` (384 lines):** custom upload filename sanitization, manual HTML email string builders bypassing `view!`, and a clone of `ActiveRecord::Encryption`'s zlib-compressed AES-256-GCM JSON envelope.
+* **Bespoke formatters and redundant unit tests:** custom Latin transliteration tables, hand-coded relative-time pluralizers, manual byte-unit formatting, and over a thousand lines of low-level unit tests duplicating behaviors already verified by the end-to-end HTTP integration suite.
 
 In my previous write-up I remarked that if no human reads this code daily, having 4,000 or 14,000 lines felt harmless. Thinking it through a few days later made the flaw obvious: hand-rolled infrastructure burns agent context window on every future session, widens the security attack surface across cryptography and binary parsers, and chains a Rust service forever to the internal wire formats of a retired Ruby container.
 
 ## The v2.1 cleanup: mapping Rails subsystems to mature community crates
 
-I went back and refactored FrankMega across 15 atomic commits, keeping the full HTTP router integration suite green at every step under one rule: **delete every hand-rolled duplicate and bring in popular, well-supported Rust community crates** that fill Topcoat's gaps to match Rails's feature set cleanly.
+I went back and refactored FrankMega across 18 atomic commits, keeping the full HTTP router integration suite green at every step under one rule: **delete every hand-rolled duplicate, lean fully on Topcoat's built-in features, and bring in popular, well-supported Rust community crates** for everything else in Rails's feature set.
 
-That sweep **deleted more than 5,600 lines** of custom plumbing and low-level shim tests (`26,104` down to `21,898` raw lines; `14,604` down to `12,880` application lines), removed three entire modules (`rails_verifier.rs`, `webauthn_compat.rs`, and `active_storage.rs`), dropped **10 low-level compatibility crates** (`pbkdf2`, `hmac`, `sha1`, `md-5`, `flate2`, `aes-gcm`, `infer`, `ipnet`, `webauthn-rs-core`, and `webauthn-rs-proto`), and eliminated every call to `new_unsafe_experts_only`. The `12,880` application lines remaining today reflect normal idiomatic Rust without runtime reflection magic: roughly `3,500` lines are compile-time checked `view!` HTML templates, and another `2,800` lines are explicit SQL queries and domain validations.
+That sweep **removed 9,038 lines** of hand-rolled subsystems, Rails wire-format shims, and redundant unit tests: the repository shrank from `26,104` down to **`19,465` raw lines of Rust** (**-6,639 lines / -25.4%**), trimming application code from `14,604` to **`12,319` lines** (-16.3% Rust production code) and test code from `8,764` to **`5,458` lines** without losing a single HTTP integration test. We deleted three entire modules (`rails_verifier.rs`, `webauthn_compat.rs`, and `active_storage.rs`), shrank `session_csrf.rs` from `1,262` down to `468` lines, dropped **all 10 low-level compatibility crates** (`pbkdf2`, `hmac`, `sha1`, `md-5`, `flate2`, `aes-gcm`, `infer`, `ipnet`, `webauthn-rs-core`, and `webauthn-rs-proto`, plus `indexmap`), and eliminated every call to `new_unsafe_experts_only`. The `12,319` application lines remaining today reflect normal idiomatic Rust without runtime reflection magic: roughly `3,500` lines are compile-time checked `view!` HTML templates, and around `2,800` lines are explicit SQL queries and domain validations.
 
 ![Four-quadrant architectural map pairing each Ruby on Rails 8 subsystem with its equivalent in FrankMega v2.1 combining Topcoat 0.12 and battle-tested community Rust crates](https://new-uploads-akitaonrails.s3.us-east-2.amazonaws.com/2026/12/20/frank-mega-licoes/frankmega-rails-to-crates-en.png)
 
@@ -56,10 +57,10 @@ For developers coming from Rails who want to assemble a full-featured web stack 
 
 | Ruby on Rails 8 Subsystem | Topcoat `0.12.1` + Rust Community Equivalent | Practical Engineering Payoff |
 | --- | --- | --- |
-| **Puma + Thruster + ActionDispatch** | `topcoat` (`serve`, `router`, `TrustedProxies`) | Native async Tokio server validating Cloudflare proxy CIDRs at the framework layer |
+| **Puma + Thruster + ActionDispatch + CSRF** | `topcoat` (`serve`, `router`, `OriginPolicy`, `TrustedProxies`, `content::Form`) | Native Tokio server, Cloudflare CIDRs, typed forms, and W3C Fetch Metadata CSRF protection |
 | **ERB + Layouts + Partials + Helpers** | `topcoat::view!` + `humansize`, `timeago`, `deunicode` | Compile-time typed HTML with context-aware escaping plus 3 crates adding **zero** transitive deps |
 | **Propshaft + `tailwindcss-rails` + `I18n`** | `topcoat-build` (Tailwind v4 in `build.rs`) + Fluent (`.ftl`) + `jiff` | SHA-256 fingerprinted assets embedded in the binary, `topcoat l10n check`, timezone-safe dates |
-| **`cookies.signed` (`MessageVerifier`)** | `topcoat::cookie::SignedJar` (HMAC-SHA256) | Native framework signed cookies, deleting 781 lines of legacy PBKDF2-SHA1 shim code |
+| **Rails 8 `Authentication` + `cookies.encrypted` + `flash`** | `topcoat::session` (`sessions.token_hash`) + `topcoat::cookie::cookie_store` | SHA-256 hashed bearer session cookie plus encrypted flash/2FA store, cutting `session_csrf.rs` from 1,262 to 468 lines |
 | **`generates_token_for :password_reset`** | `jsonwebtoken` v12 (`aws_lc_rs` backend) | Stateless 15-min HS256 JWT bound to a `password_digest` prefix (reuses TLS crypto) |
 | **`ActiveRecord::Encryption`** | `fernet` (pure-Rust `rustcrypto` backend) | Audited symmetric token encryption for 2FA secrets without pulling C `openssl-sys` |
 | **`has_secure_password` + `rotp` + `webauthn-ruby`** | `bcrypt` + `totp-rs` v6 + `qrcode` (SVG) + `webauthn-rs` | `spawn_blocking` bcrypt with anti-timing dummy hash plus safe high-level `Passkey` JSON |
@@ -85,9 +86,9 @@ Once we dropped bidirectional compatibility with the old Ruby container and trea
 1. **Dropping Active Storage's 3 polymorphic tables and Rails's 2 internal metadata tables (12 tables down to 7):** in Rails, attaching a file pulls in `active_storage_blobs`, `active_storage_attachments` (using polymorphic `record_type` and `record_id` columns so any model can call `has_one_attached`), and `active_storage_variant_records`, alongside `schema_migrations` and `ar_internal_metadata`. In FrankMega, **only `SharedFile` ever owns an uploaded file** and image variants do not exist; adding `storage_key` directly to `shared_files` collapsed the entire database to **7 pure domain tables** (`users`, `sessions`, `webauthn_credentials`, `invitations`, `shared_files`, `allowed_mime_types`, and `bans`).
 2. **Automatic in-place boot migration without moving disk blobs:** to make upgrades effortless for existing Rails and `v2.0.0` deployments, `schema::bootstrap` checks on startup whether `active_storage_attachments` still exists in SQLite. When found, it adds `shared_files.storage_key`, copies every 28-character base36 key across via SQL, drops all five legacy Rails tables, and leaves every blob under `/rails/storage/ab/cd/<key>` untouched on disk.
 3. **SQLite `ON DELETE CASCADE` and the legacy Active Record foreign-key trap:** historically, Rails enforces cascades in Ruby callbacks (`has_many :sessions, dependent: :destroy`) and creates SQLite tables without SQL-level `ON DELETE CASCADE`. Fresh `v2.1` databases declare `ON DELETE CASCADE` directly in SQL, and commit `67c529d` hardened upgrades for older volumes created by Rails 8: because SQLite retains the legacy `CREATE TABLE` definitions lacking cascade clauses, `delete_user_cascade` runs explicit child deletes inside the same `BEGIN IMMEDIATE` transaction, while bootstrap resets legacy Ruby-formatted `otp_secret` and `webauthn_credentials` rows so upgraded accounts never get locked out.
-4. **HTTP/2 SSE in place of Action Cable and Solid Cable:** Rails mounts a full bidirectional WebSocket pub/sub stack backed by SQLite polling tables even when your app only pushes one-way "download counter updated" notifications to the browser. Because FrankMega sits behind a Cloudflare Tunnel speaking HTTP/2, a unidirectional `topcoat::sse` stream consumed by native browser `EventSource` delivers live updates in a fraction of the code, complete with automatic browser reconnection and zero database tables.
-5. **Three in-process Tokio interval tasks in place of Solid Queue:** running Solid Queue's schema and dedicated worker process makes total sense when you manage dozens of persistent retry queues. For three idempotent cleanup queries (`DELETE` expired files every 5 minutes, expired sessions hourly, and expired bans every 6 hours), three `tokio::spawn` loops running `tokio::time::interval` inside the same `5 MiB` binary get the job done without risking a background worker dying silently as happened in the original Rails container.
-6. **Retiring dead Ruby-era environment variables:** we removed `RAILS_ENV`, `RAILS_MAX_THREADS`, `WEB_CONCURRENCY`, `SOLID_QUEUE_IN_PUMA`, `ACTIVE_RECORD_ENCRYPTION_*`, and `RAILS_MASTER_KEY`, consolidating configuration into typed `serde` structs via `envy` around a single `SECRET_KEY` (still accepting `SECRET_KEY_BASE` as a fallback so older `docker-compose.yml` files keep booting).
+4. **Eliminating hidden `authenticity_token` inputs and `_method=delete|patch` form spoofing:** Rails injects hidden CSRF tokens into every form and relies on `Rack::MethodOverride` to fake `DELETE` and `PATCH` verbs from HTML forms. Enabling `topcoat::router::OriginPolicy` at the router entry (verifying W3C `Sec-Fetch-Site` and `Origin` headers against allowed hosts) alongside `SameSite=Lax` cookies, our `woothee` modern-browser gate, and native `POST` routes wiped out nearly 800 lines of form middleware and multipart field-order buffering.
+5. **HTTP/2 SSE and three in-process Tokio timers in place of Solid Cable and Solid Queue:** Rails spins up bidirectional WebSockets and a separate worker process with dedicated SQL polling tables even for one-way UI alerts and trivial periodic sweeps. Behind a Cloudflare Tunnel speaking HTTP/2, a `topcoat::sse` (`EventSource`) stream handles live browser updates while three `tokio::time::interval` loops inside the same `5 MiB` binary purge expired files, sessions, and bans without risking a worker dying silently as happened in the original Rails container.
+6. **Retiring dead Ruby-era environment variables:** we removed `RAILS_ENV`, `RAILS_MAX_THREADS`, `WEB_CONCURRENCY`, `SOLID_QUEUE_IN_PUMA`, `RAILS_MASTER_KEY`, and `ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY`, consolidating configuration into typed `serde` structs via `envy` around `SECRET_KEY_BASE` (keeping legacy separate encryption keys strictly optional).
 
 ## How to prompt coding agents so they stop reinventing the wheel
 
@@ -101,18 +102,18 @@ Whenever you migrate from a batteries-included framework (Rails, Laravel, Django
    and DO NOT emulate the old framework's internal serialization envelopes, signed cookie formats,
    or polymorphic tables. Write an explicit one-time boot migration for legacy volumes instead.
 2. Mandatory crate map before code: before creating any file under `src/`, list every implicit
-   subsystem from the source framework (sessions, crypto, 2FA, WebAuthn, MIME sniffing, uploads,
-   rate limiting, caching, i18n, timers) and propose a mature, audited crate for each, justifying
-   active maintenance, a clean `cargo audit`, and minimal transitive dependencies.
-3. No hand-rolled infrastructure: NEVER write custom cryptography, magic-byte/ZIP parsers,
-   filename sanitizers, rate limiters, or humanizers when a vetted community crate exists.
-   Any utility module exceeding 150 lines requires checking crates.io for an existing crate first.
+   subsystem from the source framework (sessions, CSRF, crypto, 2FA, WebAuthn, MIME, uploads,
+   rate limiting, caching, i18n, timers) and map each one to target-framework built-ins or a
+   mature crate, verifying a clean `cargo audit` and minimal transitive dependencies.
+3. No hand-rolled plumbing or duplicate unit tests: NEVER write custom crypto, CSRF layers,
+   magic-byte/ZIP parsers, sanitizers, rate limiters, or humanizers when a vetted solution exists,
+   and do not add redundant unit tests duplicating end-to-end HTTP integration coverage.
 4. Challenge inherited conventions: audit every legacy database table and propose collapsing
    generic framework tables (such as polymorphic attachments or SQL job queues) that are overkill
    for this specific domain, executing each replacement in atomic test-gated commits.
 ```
 
-Those thirteen lines at the start of the session would have saved me the entire detour from `v2.0.0` to `v2.1`. Forcing the agent to present a subsystem-to-library mapping table **before** touching `src/` turns architectural review into a five-minute plan check and prevents 5,600 lines of bespoke boilerplate from ever being born.
+Those thirteen lines at the start of the session would have saved me the entire detour from `v2.0.0` to `v2.1`. Forcing the agent to present a mapping table covering target-framework built-ins and community libraries **before** touching `src/` turns architectural review into a five-minute plan check and prevents 9,000 lines of bespoke boilerplate and duplicated tests from ever being born.
 
 ## Conclusion: great for small projects, never big-bang (Jack the Ripper's philosophy)
 
