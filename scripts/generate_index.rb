@@ -28,6 +28,8 @@ ALLOWED_TAGS = {
 }.transform_values(&:freeze).freeze
 
 FEATURED_POSTS = [
+  ['2026-12-20', 'Minha Retrospectiva 2026: IA como se não houvesse amanhã', '/2026/12/20/minha-retrospectiva-2026-ia-como-se-nao-houvesse-amanha/'],
+  ['2026-12-20', 'Frank Mega, de Ruby on Rails a Rust/Topcoat: Lições Aprendidas', '/2026/12/20/frank-mega-de-ruby-on-rails-a-rust-topcoat-licoes-aprendidas/'],
   ['2026-12-19', 'Muse Glimmer 1.5: o novo topo dos Open Weight locais', '/2026/12/19/muse-glimmer-1-5-o-novo-topo-dos-open-weight-locais/'],
   ['2026-12-15', 'Orchestrando com Claude/GPT e delegando pra Qwen 4 35bi: Vale a pena?', '/2026/12/15/orchestrando-com-claude-gpt-e-delegando-pra-qwen-4-35bi-vale-a-pena/'],
   ['2026-12-10', 'Reescrevi meu Frank Mega, de Rails pra Rust/Topcoat', '/2026/12/10/reescrevi-meu-frank-mega-de-rails-pra-rust-topcoat/'],
@@ -76,6 +78,8 @@ FEATURED_POSTS = [
 ].freeze
 
 FEATURED_POSTS_EN = [
+  ['2026-12-20', 'My 2026 Retrospective: AI Like There Was No Tomorrow', '/en/2026/12/20/my-2026-retrospective-ai-like-there-was-no-tomorrow/'],
+  ['2026-12-20', 'Frank Mega, from Ruby on Rails to Rust/Topcoat: Lessons Learned', '/en/2026/12/20/frank-mega-from-ruby-on-rails-to-rust-topcoat-lessons-learned/'],
   ['2026-12-19', 'Muse Glimmer 1.5: The New King of Local Open-Weight Models', '/en/2026/12/19/muse-glimmer-1-5-the-new-king-of-local-open-weight-models/'],
   ['2026-12-15', 'Orchestrating with Claude/GPT and Delegating to Qwen 4 35B: Is It Worth It?', '/en/2026/12/15/orchestrating-with-claude-gpt-and-delegating-to-qwen-4-35b-is-it-worth-it/'],
   ['2026-12-10', 'I Rewrote My Frank Mega, from Rails to Rust/Topcoat', '/en/2026/12/10/i-rewrote-my-frank-mega-from-rails-to-rust-topcoat/'],
